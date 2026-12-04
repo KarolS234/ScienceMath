@@ -1,14 +1,9 @@
 import { topics, parseValue, evaluate } from './formulas.mjs';
+import { vectorGraph, distanceGraph } from './graphs.mjs';
 
 const $ = id => document.getElementById(id);
-const icons = {
- arc:'M2 17 Q12 -5 22 17 M2 20h20',line:'M3 12h17m-5-5 5 5-5 5',trend:'M3 20 Q13 19 21 3',down:'M12 3v17m-5-5 5 5 5-5',
- orbit:'M22 12c0 3-5 5-10 5s-10-2-10-5 5-5 10-5 10 2 10 5Z M12 10v4',force:'M3 6h11m-8 6h15m-5-5 5 5-5 5M3 18h8',
- balance:'M12 3v17m-7 0h14M3 7h18M5 7l-3 7h6L5 7zm14 0-3 7h6l-3-7z',bolt:'M13 2 4 14h7l-1 8 10-13h-8z',
- gauge:'M3 17a9 9 0 1 1 18 0M12 14l5-5M5 20h14',impact:'M2 12h6m-3-3 3 3-3 3m17-3h-6m3-3-3 3 3 3M12 3v4m0 10v4',
- vector:'M4 3v17h17M5 19 19 5m-6 0h6v6',box:'m12 2 9 5v10l-9 5-9-5V7l9-5zm0 10 9-5m-9 5L3 7m9 5v10',
- temp:'M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0Zm3-6v9',power:'m3 18 8-8m0 8-8-8m11-4c0-4 7-4 7-1 0 2-7 3-7 6h7',grid:'M3 3h18v18H3zm0 9h18M12 3v18'
-};
+const iconOrder = ['arc','line','trend','down','orbit','force','balance','bolt',
+ 'gauge','impact','vector','box','temp','power','grid','electric','impulse'];
 let topic = topics[0], formula = topic.formulas[0], fields = [];
 let activeTopic = null;
 const cards = new Map(topics.map(item => {
@@ -21,12 +16,18 @@ const cards = new Map(topics.map(item => {
   history.pushState({fromCatalog:true},'',card.href);
   renderRoute(true);
  });
- card.innerHTML = `<span class="topic-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[item.glyph]}"/></svg></span>`;
+ const icon = document.createElement('span'), illustration = document.createElement('span');
+ icon.className = 'topic-icon';
+ icon.setAttribute('aria-hidden','true');
+ illustration.className = 'topic-illustration';
+ const position = iconOrder.indexOf(item.glyph);
+ illustration.style.backgroundPosition = `${(position % 4) * 100/3}% ${Math.floor(position/4) * 25}%`;
+ icon.append(illustration);
  const title = document.createElement('strong'), description = document.createElement('span');
  title.textContent = item.name;
  description.className = 'topic-description';
  description.textContent = item.description;
- card.append(title, description);
+ card.append(icon, title, description);
  $('topics').append(card);
  return [item.id,card];
 }));
@@ -42,7 +43,7 @@ function renderRoute(moveFocus = false) {
   topic = item;
   $('topic-title').textContent = item.name;
   $('topic-description').textContent = item.description;
-  $('formula').replaceChildren(...item.formulas.map((f,i)=>new Option(f.name,i)));
+  renderFormulaOptions(item.formulas);
   selectFormula(0);
   document.title = `${item.name} · ScienceMath`;
  } else {
@@ -53,6 +54,24 @@ function renderRoute(moveFocus = false) {
   if (item || !previous) window.scrollTo(0,0);
   target.focus();
  }
+}
+function renderFormulaOptions(formulas) {
+ const select = $('formula');
+ select.replaceChildren();
+ const sections = new Map();
+ formulas.forEach((formula,index) => {
+  let container = select;
+  if (formula.section) {
+   if (!sections.has(formula.section)) {
+    const group = document.createElement('optgroup');
+    group.label = formula.section;
+    select.append(group);
+    sections.set(formula.section,group);
+   }
+   container = sections.get(formula.section);
+  }
+  container.append(new Option(formula.name,index));
+ });
 }
 $('back').addEventListener('click', event => {
  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -96,10 +115,10 @@ function addField(field) {
  }
  input.id = id;
  input.type = 'text';
- input.inputMode = field.integer ? 'numeric' : 'decimal';
+ input.inputMode = field.scientific || field.signed ? 'text' : field.integer ? 'numeric' : 'decimal';
  input.autocomplete = 'off';
  input.spellcheck = false;
- input.placeholder = '0';
+ input.placeholder = field.scientific ? '0 o 2e-6' : '0';
  input.required = true;
  input.value = field.value ?? '';
  box.append(input);
@@ -108,6 +127,7 @@ function addField(field) {
   unit.textContent = field.unit;
   unit.id = id + '-unit';
   input.setAttribute('aria-describedby',unit.id);
+  box.style.setProperty('--unit-padding',`max(55px, ${field.unit.length + 3}ch)`);
   box.classList.add('with-unit');
   box.append(unit);
  }
@@ -120,10 +140,13 @@ function addField(field) {
 function resetResult() {
  $('result').textContent = '—';
  $('unit').textContent = formula.unit;
- $('result-hint').textContent = formula.compute ? 'Ingresa los datos y pulsa Calcular.' : 'Unidad del Sistema Internacional.';
+ $('result-hint').textContent = formula.compute ? 'Ingresa los datos y pulsa Calcular.'
+  : formula.reference ? 'Constante de referencia.' : 'Unidad del Sistema Internacional.';
  if (!formula.compute) $('result').textContent = formula.unit;
  if (!formula.compute) $('unit').textContent = '';
  $('error').hidden = true;
+ $('graph').hidden = true;
+ $('graph-content').replaceChildren();
  fields.forEach(({input,field})=>{
   input.removeAttribute('aria-invalid');
   if(field.unit) input.setAttribute('aria-describedby',input.id+'-unit');
@@ -180,6 +203,14 @@ $('calculator').addEventListener('submit', e=>{
   $('result').textContent = Array.isArray(value) ? showScientific(...value)
    : typeof value === 'number' ? showNumber(value) : value;
   $('result-hint').textContent = formula.name;
+  if (formula.chart) {
+   const isVector = formula.chart === 'vector';
+   $('graph-title').textContent = isVector ? 'Plano cartesiano' : 'Distancia acumulada';
+   $('graph-content').innerHTML = isVector
+    ? vectorGraph(formula.components ? formula.components(values) : values,showNumber)
+    : distanceGraph(values,showNumber);
+   $('graph').hidden = false;
+  }
   const result = $('result').getBoundingClientRect();
   if(result.bottom > window.innerHeight || result.top < 0) {
    $('result-title').scrollIntoView({block:'center'});

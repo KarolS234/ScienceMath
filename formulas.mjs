@@ -14,8 +14,8 @@ const F = variable('Fuerza','F','N'), W = variable('Peso','W','N',nonneg), T = v
 const Ec = variable('Energía cinética','E꜀','J',nonneg), Ep = variable('Energía potencial','Eₚ','J'), h = variable('Altura respecto a la referencia','h','m');
 const w0 = variable('Velocidad angular inicial','ω₀','rad/s'), wf = variable('Velocidad angular final','ωꜰ','rad/s'), alpha = variable('Aceleración angular','α','rad/s²');
 const ang = variable('Desplazamiento angular','θ','rad'), turns = variable('Número de ciclos','N','ciclos',nonneg), hz = variable('Frecuencia','f','Hz',nonneg), period = variable('Periodo','T','s',pos);
-const X = variable('Suma de componentes en X','ΣVₓ',''), Y = variable('Suma de componentes en Y','ΣVᵧ','');
-const V = variable('Magnitud del vector','V','',nonneg), angle = variable('Ángulo desde el eje X','θ','°');
+const X = variable('Suma de componentes en X','ΣVₓ','',{signed:true}), Y = variable('Suma de componentes en Y','ΣVᵧ','',{signed:true});
+const V = variable('Magnitud del vector','V','',nonneg), angle = variable('Ángulo desde el eje X','θ','°',{signed:true});
 const J = variable('Impulso','J','N·s'), M = variable('Masa total','M','kg',pos);
 const verticalAngle = variable('Ángulo medido desde el eje +Y hacia +X','θ','°');
 const cvx = variable('Componente final en X','vꜰₓ','m/s'), cvy = variable('Componente final en Y','vꜰᵧ','m/s');
@@ -31,6 +31,131 @@ const root = x => { if (x < 0) throw Error('Con estos datos la raíz no tiene un
 const f = (name, equation, unit, fields, compute, note = '', options = {}) => ({name,equation,unit,fields,compute,note,...options});
 const group = (id, name, glyph, description, formulas) => ({id,name,glyph,description,formulas});
 const dimensional = (name, equation, unit) => f(name,equation,unit,[],null,'M = masa · L = longitud · T = tiempo.');
+const reference = (name, equation, value, note) => f(name,equation,value,[],null,note,{reference:true});
+const k = 8.99e9, epsilon0 = 8.85e-12, elementaryCharge = 1.602e-19;
+const charge = (label,symbol) => variable(label,symbol,'C',{scientific:true});
+const q = charge('Carga eléctrica','q'), q1 = charge('Carga 1','q₁'), q2 = charge('Carga 2','q₂');
+const q0 = charge('Carga de prueba','q₀'), source = charge('Carga puntual','Q');
+const enclosed = charge('Carga neta encerrada','Qₑₙ꜀');
+const n = variable('Electrones perdidos (+) o ganados (−)','n','',{integer:true,signed:true});
+const radius = variable('Distancia','r','m',pos);
+const electricForce = variable('Magnitud de la fuerza eléctrica','F','N',nonneg);
+const vacuumForce = {...electricForce,label:'Magnitud de la fuerza en el vacío',symbol:'Fᵥₐ꜀'};
+const mediumForce = {...electricForce,label:'Magnitud de la fuerza en el medio',symbol:'Fₘₑ𝒹'};
+const dielectric = variable('Permitividad relativa del medio','εᵣ','',pos);
+const forceComponent = variable('Componente de la fuerza eléctrica','F','N',{signed:true});
+const fieldComponent = variable('Componente del campo eléctrico','E','N/C',{signed:true});
+const electricField = variable('Magnitud del campo eléctrico','E','N/C',nonneg);
+const potentialEnergy = variable('Energía potencial eléctrica','U','J',{scientific:true});
+const voltage = variable('Potencial eléctrico','V','V',{signed:true});
+const voltageA = {...voltage,label:'Potencial en A',symbol:'Vₐ'}, voltageB = {...voltage,label:'Potencial en B',symbol:'Vᵦ'};
+const deltaV = {...voltage,label:'Diferencia de potencial (B − A)',symbol:'ΔV'};
+const externalWork = variable('Trabajo externo','Wₑₓₜ','J',{scientific:true});
+const separation = variable('Separación entre las placas','d','m',pos);
+const fluxUnit = 'N·m²/C';
+const flux = variable('Flujo eléctrico','Φₑ',fluxUnit,{scientific:true});
+const area = variable('Área de la superficie','A','m²',pos);
+const normalAngle = variable('Ángulo entre el campo y la normal','θ','°',{min:0,max:180});
+
+const coulombNote = 'k ≈ 8.99 × 10⁹ N·m²/C². Cargas del mismo signo se repelen y de signo opuesto se atraen.';
+const magnitudeNote = 'La fuerza sola determina la magnitud de la carga. El signo depende de si hay atracción o repulsión.';
+const fieldNote = 'El campo sale de una carga positiva y apunta hacia una carga negativa.';
+const workNote = 'Wₑₓₜ = ΔU si la energía cinética no cambia. El trabajo del campo tiene el signo opuesto.';
+const platesNote = 'Campo uniforme. Se usa la magnitud de la diferencia de potencial entre las placas.';
+const planeNote = 'Campo uniforme que atraviesa una superficie plana. θ se mide desde la normal, en grados.';
+const gaussNote = 'Flujo neto a través de una superficie cerrada en el vacío. ε₀ ≈ 8.85 × 10⁻¹² C²/(N·m²).';
+
+const section = (label, formulas) => formulas.map(formula => ({...formula,section:label}));
+const electrostatics = [
+ ...section('Cuantización de la carga',[
+  f('Carga eléctrica total','q = n · e','C',[n],n=>n*elementaryCharge,'Perder electrones da n positivo y ganarlos da n negativo. e ≈ 1.602 × 10⁻¹⁹ C.'),
+  f('Número de electrones perdidos o ganados','n ≈ q / e','',[q],q=>Math.sign(q)*Math.round(Math.abs(q)/elementaryCharge),'Se redondea al entero más cercano porque e está aproximada. Positivo = electrones perdidos. Negativo = electrones ganados.')
+ ]),
+ ...section('Ley de Coulomb',[
+  f('Magnitud de la fuerza electrostática','F = k · |q₁q₂| / r²','N',[q1,q2,radius],(a,b,r)=>k*Math.abs(a/r*(b/r)),coulombNote),
+  f('Distancia entre dos cargas a partir de la fuerza','r = √(k · |q₁q₂| / F)','m',[q1,q2,{...electricForce,...pos}],(a,b,F)=>positiveDistance(root(k)*root(Math.abs(a))/root(F)*root(Math.abs(b))),coulombNote),
+  f('Magnitud de la carga 1 a partir de la fuerza','|q₁| = F · r² / (k · |q₂|)','C',[electricForce,radius,q2],(F,r,b)=>div(F*r,k*Math.abs(b))*r,magnitudeNote),
+  f('Magnitud de la carga 2 a partir de la fuerza','|q₂| = F · r² / (k · |q₁|)','C',[electricForce,radius,q1],(F,r,a)=>div(F*r,k*Math.abs(a))*r,magnitudeNote),
+  f('Fuerza en un medio dieléctrico','Fₘₑ𝒹 = Fᵥₐ꜀ / εᵣ','N',[vacuumForce,dielectric],div),
+  f('Fuerza en el vacío a partir de un medio','Fᵥₐ꜀ = Fₘₑ𝒹 · εᵣ','N',[mediumForce,dielectric],(F,e)=>F*e),
+  f('Permitividad relativa del medio','εᵣ = Fᵥₐ꜀ / Fₘₑ𝒹','',[{...vacuumForce,...pos},{...mediumForce,...pos}],div),
+  f('Constante de Coulomb a partir de la permitividad','k = 1 / (4πε₀)','N·m²/C²',[variable('Permitividad del vacío','ε₀','C²/(N·m²)',{...pos,scientific:true,value:'8.85e-12'})],e=>1/(4*Math.PI*e)),
+  f('Permitividad del vacío a partir de k','ε₀ = 1 / (4πk)','C²/(N·m²)',[variable('Constante de Coulomb','k','N·m²/C²',{...pos,scientific:true,value:'8.99e9'})],k=>1/(4*Math.PI*k))
+ ]),
+ ...section('Campo eléctrico',[
+  f('Campo eléctrico con una carga de prueba','E = F / q₀','N/C',[forceComponent,q0],div,'Introduce la fuerza con signo en el eje elegido.'),
+  f('Fuerza eléctrica sobre una carga de prueba','F = q₀ · E','N',[q0,fieldComponent],(q,E)=>q*E,'El signo indica el sentido de la fuerza en el eje elegido.'),
+  f('Carga de prueba a partir de la fuerza y el campo','q₀ = F / E','C',[forceComponent,fieldComponent],div,'Usa el mismo eje para la fuerza y el campo.'),
+  f('Campo eléctrico de una carga puntual','E = k · |Q| / r²','N/C',[source,radius],(q,r)=>k*(Math.abs(q)/r)/r,fieldNote),
+  f('Magnitud de una carga puntual a partir del campo','|Q| = E · r² / k','C',[electricField,radius],(E,r)=>(E/k)*r*r,fieldNote),
+  f('Distancia a una carga puntual a partir del campo','r = √(k · |Q| / E)','m',[source,{...electricField,...pos}],(q,E)=>positiveDistance(root(k)*root(Math.abs(q))/root(E)),fieldNote)
+ ]),
+ ...section('Energía potencial y potencial eléctrico',[
+  f('Energía potencial entre dos cargas','U = k · q₁q₂ / r','J',[q1,q2,radius],(a,b,r)=>k*(a/r)*b,'Introduce cada carga con su signo.'),
+  f('Carga 1 a partir de la energía potencial','q₁ = U · r / (k · q₂)','C',[potentialEnergy,radius,q2],(U,r,q)=>div(U,k*q)*r),
+  f('Carga 2 a partir de la energía potencial','q₂ = U · r / (k · q₁)','C',[potentialEnergy,radius,q1],(U,r,q)=>div(U,k*q)*r),
+  f('Distancia a partir de la energía potencial','r = k · q₁q₂ / U','m',[q1,q2,potentialEnergy],(a,b,U)=>positiveDistance(div(k*a*b,U))),
+  f('Potencial a partir de la energía y la carga de prueba','V = U / q₀','V',[potentialEnergy,q0],div),
+  f('Energía a partir del potencial','U = q₀ · V','J',[q0,voltage],(q,V)=>q*V),
+  f('Carga de prueba a partir de la energía y el potencial','q₀ = U / V','C',[potentialEnergy,voltage],div),
+  f('Potencial eléctrico de una carga puntual','V = k · Q / r','V',[source,radius],(q,r)=>k*(q/r),'El potencial de referencia es cero a distancia infinita.'),
+  f('Carga puntual a partir del potencial','Q = V · r / k','C',[voltage,radius],(V,r)=>(V/k)*r),
+  f('Distancia a una carga puntual a partir del potencial','r = k · Q / V','m',[source,voltage],(q,V)=>positiveDistance(k*div(q,V)))
+ ]),
+ ...section('Diferencia de potencial, trabajo y placas paralelas',[
+  f('Diferencia de potencial entre A y B','ΔV = Vᵦ − Vₐ','V',[voltageA,voltageB],(a,b)=>b-a),
+  f('Potencial en A','Vₐ = Vᵦ − ΔV','V',[voltageB,deltaV],(b,d)=>b-d),
+  f('Potencial en B','Vᵦ = Vₐ + ΔV','V',[voltageA,deltaV],(a,d)=>a+d),
+  f('Diferencia de potencial a partir del trabajo externo','ΔV = Wₑₓₜ / q₀','V',[externalWork,q0],div,workNote),
+  f('Trabajo externo con diferencia de potencial','Wₑₓₜ = q₀ · ΔV','J',[q0,deltaV],(q,V)=>q*V,workNote),
+  f('Trabajo externo entre A y B','Wₑₓₜ = q₀ · (Vᵦ − Vₐ)','J',[q0,voltageA,voltageB],(q,a,b)=>q*(b-a),workNote),
+  f('Carga de prueba a partir del trabajo externo','q₀ = Wₑₓₜ / ΔV','C',[externalWork,deltaV],div,workNote),
+  f('Campo uniforme entre placas','E = |ΔV| / d','V/m',[deltaV,separation],(V,d)=>Math.abs(V)/d,platesNote),
+  f('Magnitud de la diferencia de potencial entre placas','|ΔV| = E · d','V',[{...electricField,unit:'V/m'},separation],(E,d)=>E*d,platesNote),
+  f('Separación entre placas','d = |ΔV| / E','m',[deltaV,{...electricField,...pos,unit:'V/m'}],(V,E)=>positiveDistance(Math.abs(V)/E),platesNote)
+ ]),
+ ...section('Flujo eléctrico y ley de Gauss',[
+  f('Flujo por una superficie plana','Φₑ = E · A · cos(θ)',fluxUnit,[electricField,area,normalAngle],(E,A,q)=>E*(A*cos(q)),planeNote),
+  f('Campo a partir del flujo y el ángulo','E = Φₑ / (A · cos(θ))','N/C',[flux,area,normalAngle],(F,A,q)=>positiveMagnitude(div(F,A*cos(q))),planeNote),
+  f('Área a partir del flujo y el ángulo','A = Φₑ / (E · cos(θ))','m²',[flux,electricField,normalAngle],(F,E,q)=>positiveMagnitude(div(F,E*cos(q)),true),planeNote),
+  f('Ángulo entre el campo y la normal','θ = arccos(Φₑ / (E · A))','°',[flux,electricField,area],(F,E,A)=>angleFromCosine(div(F/A,E)),planeNote),
+  f('Flujo neto a partir de la carga encerrada','Φₑ = Qₑₙ꜀ / ε₀',fluxUnit,[enclosed],q=>q/epsilon0,gaussNote),
+  f('Carga encerrada a partir del flujo neto','Qₑₙ꜀ = Φₑ · ε₀','C',[flux],F=>F*epsilon0,gaussNote)
+ ]),
+ ...section('Conversiones al Sistema Internacional',[
+  toSI('Milicoulombs','mC','C',-3), toSI('Microcoulombs','µC','C',-6),
+  toSI('Nanocoulombs','nC','C',-9), toSI('Picocoulombs','pC','C',-12),
+  toSI('Centímetros','cm','m',-2), toSI('Milímetros','mm','m',-3)
+ ]),
+ ...section('Constantes de referencia',[
+  reference('Carga elemental','e ≈ 1.602 × 10⁻¹⁹ C','1.602 × 10⁻¹⁹ C','El electrón tiene carga −e y el protón tiene carga +e.'),
+  reference('Masa del electrón','mₑ ≈ 9.11 × 10⁻³¹ kg','9.11 × 10⁻³¹ kg','Masa de un electrón.'),
+  reference('Masa del protón','mₚ ≈ 1.67 × 10⁻²⁷ kg','1.67 × 10⁻²⁷ kg','Masa de un protón.'),
+  reference('Constante de Coulomb','k = 1 / (4πε₀)','8.99 × 10⁹ N·m²/C²','En el formulario también se redondea a 9 × 10⁹ N·m²/C².'),
+  reference('Permitividad del vacío','ε₀ = 1 / (4πk)','8.85 × 10⁻¹² C²/(N·m²)','Valor aproximado de la permitividad eléctrica en el vacío.')
+ ])
+];
+
+function toSI(name, from, to, power) {
+ return f(`${name} a ${to === 'C' ? 'coulombs' : 'metros'}`,`Valor en ${to} = valor en ${from} × 10^${power}`,to,
+  [variable('Valor a convertir',from,from,{scientific:true})],value=>value*10**power);
+}
+
+function positiveDistance(value) {
+ if (value <= 0) throw Error('Con estos datos no se obtiene una distancia positiva. Revisa los valores y sus signos.');
+ return value;
+}
+
+function positiveMagnitude(value, strictlyPositive = false) {
+ if (value < 0 || (strictlyPositive && value === 0)) throw Error('El flujo y el ángulo no son compatibles con la magnitud solicitada.');
+ return value;
+}
+
+function angleFromCosine(value) {
+ if (Math.abs(value) > 1 + 4*Number.EPSILON) throw Error('El flujo indicado supera el máximo posible para ese campo y esa área.');
+ return Math.acos(Math.max(-1,Math.min(1,value)))*180/Math.PI;
+}
+
 const sci = (name, mark, op) => f(name,`R = (a × 10ᵐ) ${mark} (b × 10ⁿ)`,'',[coeff1,exp1,coeff2,exp2],(a,m,b,n)=>{
   if (mark === '÷' && b === 0) return div(a,b);
   // Normalize before operating so large powers can cancel without overflow.
@@ -128,7 +253,7 @@ group('potencia','Potencia mecánica','gauge','Trabajo por tiempo o fuerza por v
  f('Potencia a partir de fuerza y velocidad','P = F · v','W',[F,v],(f,v)=>f*v,'Fuerza y velocidad en el mismo eje.'),
  f('Velocidad a partir de la potencia','v = P / F','m/s',[P,F],div,'Fuerza y velocidad en el mismo eje.')
 ]),
-group('impulso','Impulso y cantidad de movimiento','impact','Fuerza media y cambio de velocidad.',[
+group('impulso','Impulso y cantidad de movimiento','impulse','Fuerza media y cambio de velocidad.',[
  f('Impulso con fuerza y tiempo','i = F · t','N·s',[{...F,label:'Fuerza media'},t],(f,t)=>f*t),
  f('Cantidad de movimiento','p = m · v','kg·m/s',[m,v],(m,v)=>m*v,'Para una sola componente del movimiento.'),
  f('Impulso desde reposo','i = m · vꜰ','N·s',[m,vf],(m,v)=>m*v,fromRest),
@@ -150,15 +275,16 @@ group('choques','Colisiones','impact','Conservación del momento e impulso.',[
  f('Velocidad inicial del cuerpo 2 sobre Y','v₂ = Mvꜰᵧ / m₂','m/s',[M,cvy,m2],(m,v,a)=>m*v/a,'Los cuerpos llegan en ejes perpendiculares y quedan unidos.')
 ]),
 group('vectores','Vectores y trigonometría','vector','Componentes, magnitud y dirección.',[
- f('Distancia total','dₜ = d₁ + d₂ + d₃ + …','m',[variable('Distancia del tramo 1','d₁','m',nonneg)],(...ds)=>ds.reduce((a,b)=>a+b,0),'Agrega un campo por cada tramo.',{repeat:true}),
- f('Componente en X','Vₓ = V · cos(θ)','',[V,angle],(v,q)=>v*cos(q),'El resultado conserva la unidad del vector original.'),
- f('Componente en Y','Vᵧ = V · sen(θ)','',[V,angle],(v,q)=>v*sin(q),'El resultado conserva la unidad del vector original.'),
- f('Magnitud resultante','R = √((ΣVₓ)² + (ΣVᵧ)²)','',[X,Y],Math.hypot,'Usa la misma unidad en ambas componentes.'),
+ f('Distancia total','dₜ = d₁ + d₂ + d₃ + …','m',[variable('Distancia del tramo 1','d₁','m',nonneg)],(...ds)=>ds.reduce((a,b)=>a+b,0),'Agrega un campo por cada tramo.',{repeat:true,chart:'distance'}),
+ f('Componente en X','Vₓ = V · cos(θ)','',[V,angle],(v,q)=>v*cos(q),'El resultado conserva la unidad del vector original.',{chart:'vector',components:polarComponents}),
+ f('Componente en Y','Vᵧ = V · sen(θ)','',[V,angle],(v,q)=>v*sin(q),'El resultado conserva la unidad del vector original.',{chart:'vector',components:polarComponents}),
+ f('Magnitud resultante','R = √((ΣVₓ)² + (ΣVᵧ)²)','',[X,Y],Math.hypot,'Usa la misma unidad en ambas componentes.',{chart:'vector'}),
  f('Ángulo de la resultante','θ = atan2(ΣVᵧ, ΣVₓ)','°',[X,Y],(x,y)=>{
    if (!x && !y) throw Error('Un vector de magnitud cero no tiene dirección.');
    return Math.atan2(y,x)*180/Math.PI;
- },'Medido desde +X; se respeta el cuadrante.')
+ },'Medido desde +X. Se respeta el cuadrante.',{chart:'vector'})
 ]),
+group('electrostatica','Electrostática','electric','Cargas, campo eléctrico, potencial y ley de Gauss.',electrostatics),
 group('unidades','Área y volumen','box','Dimensiones a partir de un lado.',[
  f('Volumen de un cubo','V = L³','m³',[L],l=>l**3),
  f('Área de un cuadrado','A = L²','m²',[L],l=>l**2)
@@ -183,8 +309,16 @@ group('dimensional','Análisis dimensional','grid','Consulta dimensiones y unida
 ])
 ];
 
+function polarComponents([magnitude, direction]) {
+ return [magnitude*cos(direction),magnitude*sin(direction)];
+}
+
 export function parseValue(raw, field) {
- const value = raw.trim().replace('−','-').replace(',','.');
+ let value = raw.trim().replaceAll('−','-').replace(',','.');
+ if (field.scientific) {
+   value = value.replace(/\s*[×x*]\s*10\s*(?:\^\s*([+-]?\d+)|([⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+))$/i, (_, plain, superscript) =>
+     'e' + (plain ?? Array.from(superscript, digit => '+-0123456789'['⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(digit)]).join('')));
+ }
  const n = Number(value);
  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) || !Number.isFinite(n))
    throw Error(raw.trim() ? 'Ingresa un número válido.' : 'Ingresa un valor.');
