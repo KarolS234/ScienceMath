@@ -23,11 +23,13 @@ const cards = new Map(topics.map(item => {
  const position = iconOrder.indexOf(item.glyph);
  illustration.style.backgroundPosition = `${(position % 4) * 100/3}% ${Math.floor(position/4) * 25}%`;
  icon.append(illustration);
- const title = document.createElement('strong'), description = document.createElement('span');
+ const copy = document.createElement('span'), title = document.createElement('strong'), description = document.createElement('span');
+ copy.className = 'topic-copy';
  title.textContent = item.name;
  description.className = 'topic-description';
  description.textContent = item.description;
- card.append(icon, title, description);
+ copy.append(title,description);
+ card.append(icon,copy);
  $('topics').append(card);
  return [item.id,card];
 }));
