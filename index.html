@@ -34,6 +34,9 @@
   <section class="hero topic-hero" aria-labelledby="topic-title">
    <div class="hero-copy"><h1 id="topic-title" tabindex="-1"></h1><p id="topic-description"></p></div>
   </section>
+  <section id="graph" class="panel graph-panel" aria-labelledby="graph-title" aria-live="polite" hidden>
+   <h2 id="graph-title"></h2><div id="graph-content"></div>
+  </section>
   <div class="work-grid">
    <section class="panel calculator" aria-labelledby="calculator-title">
     <div class="section-label"><span>01</span> CONFIGURACIÓN</div>
@@ -57,9 +60,6 @@
      <div class="section-label"><span>02</span> SALIDA</div>
      <h2 id="result-title">Resultado</h2>
      <div class="readout" aria-live="polite" aria-atomic="true"><output id="result">—</output> <span id="unit"></span><p id="result-hint"></p></div>
-     <section id="graph" class="result-graph" aria-labelledby="graph-title" aria-live="polite" hidden>
-      <h3 id="graph-title"></h3><div id="graph-content"></div>
-     </section>
     </section>
    </div>
   </div>

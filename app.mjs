@@ -3,7 +3,7 @@ import { vectorGraph, distanceGraph } from './graphs.mjs';
 
 const $ = id => document.getElementById(id);
 const iconOrder = ['arc','line','trend','down','orbit','force','balance','bolt',
- 'gauge','impact','vector','box','temp','power','grid','electric','impulse'];
+ 'gauge','impulse','impact','vector','electric','box','temp','power','grid'];
 let topic = topics[0], formula = topic.formulas[0], fields = [];
 let activeTopic = null;
 const cards = new Map(topics.map(item => {
@@ -211,9 +211,10 @@ $('calculator').addEventListener('submit', e=>{
     : distanceGraph(values,showNumber);
    $('graph').hidden = false;
   }
-  const result = $('result').getBoundingClientRect();
-  if(result.bottom > window.innerHeight || result.top < 0) {
-   $('result-title').scrollIntoView({block:'center'});
+  const output = $(formula.chart ? 'graph' : 'result');
+  const bounds = output.getBoundingClientRect();
+  if(bounds.bottom > window.innerHeight || bounds.top < 0) {
+   $(formula.chart ? 'graph' : 'result-title').scrollIntoView({block:formula.chart ? 'start' : 'center'});
   }
  } catch(error) {
   $('error').textContent = error.message;
