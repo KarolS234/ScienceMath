@@ -28,12 +28,13 @@ const sin = deg => deg % 180 === 0 ? 0 : Math.sin(rad(deg));
 const cos = deg => Math.abs(deg % 180) === 90 ? 0 : Math.cos(rad(deg));
 const div = (x,y) => { if (y === 0) throw Error('El denominador no puede ser cero. Revisa los datos.'); return x/y; };
 const root = x => { if (x < 0) throw Error('Con estos datos la raíz no tiene un resultado real.'); return Math.sqrt(x); };
+const fallTime = (height, gravity) => root(2*height/gravity);
 const f = (name, equation, unit, fields, compute, note = '', options = {}) => ({name,equation,unit,fields,compute,note,...options});
 const group = (id, name, glyph, description, formulas) => ({id,name,glyph,description,formulas});
 const dimensional = (name, equation, unit) => f(name,equation,unit,[],null,'M = masa · L = longitud · T = tiempo.');
 const reference = (name, equation, value, note) => f(name,equation,value,[],null,note,{reference:true});
 const k = 8.99e9, epsilon0 = 8.85e-12, elementaryCharge = 1.602e-19;
-const charge = (label,symbol) => variable(label,symbol,'C',{scientific:true});
+const charge = (label,symbol) => variable(label,symbol,'C',{scientific:true,chargeScale:true});
 const q = charge('Carga eléctrica','q'), q1 = charge('Carga 1','q₁'), q2 = charge('Carga 2','q₂');
 const q0 = charge('Carga de prueba','q₀'), source = charge('Carga puntual','Q');
 const enclosed = charge('Carga neta encerrada','Qₑₙ꜀');
@@ -179,6 +180,7 @@ group('parabolico','Tiro parabólico','arc','Componentes, altura y alcance.',[
  f('Distancia horizontal','dₕ = v₀ₓ · t','m',[{...vx,...nonneg},t],(v,t)=>v*t),
  f('Alcance horizontal','R = v₀² · sen(2θ) / g','m',[speed,theta,g],(v,q,g)=>v*v*sin(2*q)/g,sameLevel),
  f('Tiempo de subida','tₛ = v₀ᵧ / g','s',[vy,g],(v,g)=>v/g),
+ f('Tiempo de caída','t꜀ = √(2h / g)','s',[drop,g],fallTime,'Mide h desde el punto más alto hasta el punto de llegada. El tiempo se cuenta desde el punto más alto.'),
  f('Tiempo en el aire','t = 2v₀ᵧ / g','s',[vy,g],(v,g)=>2*v/g,sameLevel),
  f('Tiempo en el aire a partir de la subida','t = 2tₛ','s',[variable('Tiempo de subida','tₛ','s',nonneg)],t=>2*t,sameLevel),
  f('Velocidad vertical en un instante','vᵧ = v₀ᵧ − gt','m/s',[vy,g,t],(v,g,t)=>v-g*t,'Un resultado negativo indica que el objeto está descendiendo.')
@@ -208,7 +210,7 @@ group('caida','Caída libre y tiro vertical','down','Gravedad y desplazamiento v
  f('Velocidad final desde reposo','vꜰ = −gt','m/s',[g,t],(g,t)=>-g*t,fromRest),
  f('Rapidez final con desplazamiento','|vꜰ| = √(v₀² − 2gΔy)','m/s',[v0,g,dy],(v,g,y)=>root(v*v-2*g*y),'Δy es negativo cuando el punto final está más abajo.'),
  f('Rapidez final desde reposo','|vꜰ| = √(2gh)','m/s',[g,drop],(g,h)=>root(2*g*h),fromRest),
- f('Tiempo de caída desde reposo','t = √(2h / g)','s',[drop,g],(h,g)=>root(2*h/g),fromRest),
+ f('Tiempo de caída desde reposo','t = √(2h / g)','s',[drop,g],fallTime,fromRest),
  f('Altura máxima','hₘₐₓ = v₀ᵧ² / (2g)','m',[vy,g],(v,g)=>v*v/(2*g),'Altura por encima del punto de lanzamiento.'),
  f('Tiempo de subida','tₛ = v₀ᵧ / g','s',[vy,g],(v,g)=>v/g),
  f('Tiempo en el aire','t = 2v₀ᵧ / g','s',[vy,g],(v,g)=>2*v/g,sameLevel),
@@ -313,13 +315,16 @@ function polarComponents([magnitude, direction]) {
  return [magnitude*cos(direction),magnitude*sin(direction)];
 }
 
-export function parseValue(raw, field) {
+export function parseValue(raw, field, exponent = 0) {
  let value = raw.trim().replaceAll('−','-').replace(',','.');
  if (field.scientific) {
    value = value.replace(/\s*[×x*]\s*10\s*(?:\^\s*([+-]?\d+)|([⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+))$/i, (_, plain, superscript) =>
      'e' + (plain ?? Array.from(superscript, digit => '+-0123456789'['⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(digit)]).join('')));
  }
- const n = Number(value);
+ if (exponent && /e[+-]?\d+$/i.test(value)) {
+   throw Error('Ingresa solo el coeficiente o selecciona C para escribir la notación científica completa.');
+ }
+ const n = Number(exponent ? `${value}e${exponent}` : value);
  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) || !Number.isFinite(n))
    throw Error(raw.trim() ? 'Ingresa un número válido.' : 'Ingresa un valor.');
  if (field.min !== undefined && (field.exclusive ? n <= field.min : n < field.min))

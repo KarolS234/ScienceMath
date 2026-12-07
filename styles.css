@@ -49,6 +49,9 @@ select{appearance:none;padding-right:34px;background:var(--field) url("data:imag
 .input-box{position:relative}
 .input-box span{position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--muted);font: .75rem ui-monospace,monospace}
 .input-box.with-unit input{padding-right:var(--unit-padding,55px)}
+.input-box.with-scale{display:flex;flex-wrap:wrap;gap:6px}
+.input-box.with-scale input{flex:1 1 64px;width:auto}
+.input-box.with-scale select{flex:0 0 94px;width:94px;padding-inline:8px 25px;background-position:right 5px center;font-size:.875rem}
 input::placeholder{color:#8d9eac}
 input[aria-invalid=true]{border-color:#ff9db9}
 button{min-height:44px;border-radius:9px;padding:9px 13px;font-weight:700;border:1px solid transparent}

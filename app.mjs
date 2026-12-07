@@ -4,6 +4,7 @@ import { vectorGraph, distanceGraph } from './graphs.mjs';
 const $ = id => document.getElementById(id);
 const iconOrder = ['arc','line','trend','down','orbit','force','balance','bolt',
  'gauge','impulse','impact','vector','electric','box','temp','power','grid'];
+const chargeScales = [['C',0],['×10⁻³ C',-3],['×10⁻⁶ C',-6],['×10⁻⁹ C',-9]];
 let topic = topics[0], formula = topic.formulas[0], fields = [];
 let activeTopic = null;
 const cards = new Map(topics.map(item => {
@@ -124,7 +125,18 @@ function addField(field) {
  input.required = true;
  input.value = field.value ?? '';
  box.append(input);
- if (field.unit) {
+ let scale;
+ if (field.chargeScale) {
+  scale = document.createElement('select');
+  scale.setAttribute('aria-label',`Unidad para ${field.label.toLowerCase()}`);
+  scale.append(...chargeScales.map(([label,exponent])=>new Option(label,exponent,exponent === 0)));
+  scale.addEventListener('change',()=>{
+   input.placeholder = scale.value === '0' ? '0 o 2e-6' : '0';
+   resetResult();
+  });
+  box.classList.add('with-scale');
+  box.append(scale);
+ } else if (field.unit) {
   const unit = document.createElement('span');
   unit.textContent = field.unit;
   unit.id = id + '-unit';
@@ -135,7 +147,7 @@ function addField(field) {
  }
  row.append(label,box);
  $('fields').append(row);
- fields.push({field,input,row});
+ fields.push({field,input,row,scale});
  input.addEventListener('input', resetResult);
  return input;
 }
@@ -149,14 +161,20 @@ function resetResult() {
  $('error').hidden = true;
  $('graph').hidden = true;
  $('graph-content').replaceChildren();
- fields.forEach(({input,field})=>{
+ fields.forEach(({input,field,scale})=>{
   input.removeAttribute('aria-invalid');
-  if(field.unit) input.setAttribute('aria-describedby',input.id+'-unit');
+  if(field.unit && !scale) input.setAttribute('aria-describedby',input.id+'-unit');
   else input.removeAttribute('aria-describedby');
  });
 }
 $('clear').addEventListener('click',()=>{
- fields.forEach(({field,input})=>{input.value=field.value??'';});
+ fields.forEach(({field,input,scale})=>{
+  input.value = field.value ?? '';
+  if (scale) {
+   scale.value = '0';
+   input.placeholder = '0 o 2e-6';
+  }
+ });
  resetResult();
  fields[0]?.input.focus();
 });
@@ -176,18 +194,18 @@ $('remove').addEventListener('click',()=>{
  resetResult();
  if ($('remove').disabled) $('add').focus();
 });
-const fmt = new Intl.NumberFormat('es-MX',{maximumSignificantDigits:10,useGrouping:false});
+const fmt = new Intl.NumberFormat('es-MX',{maximumFractionDigits:2,useGrouping:false});
 function showScientific(coefficient, exponent){
  if (!coefficient) return '0';
- const rounded = Number(coefficient.toPrecision(10));
- return Math.abs(rounded) === 10
-  ? `${rounded / 10} × 10^${exponent + 1}`
-  : `${fmt.format(rounded)} × 10^${exponent}`;
+ const rounded = fmt.format(coefficient);
+ return rounded === '10' || rounded === '-10'
+  ? `${Math.sign(coefficient)} × 10^${exponent + 1}`
+  : `${rounded} × 10^${exponent}`;
 }
 function showNumber(n){
- if(n !== 0 && (Math.abs(n)<1e-6 || Math.abs(n)>=1e10)){
-  const [coefficient, exponent] = n.toExponential(8).split('e').map(Number);
-  return `${fmt.format(coefficient)} × 10^${exponent}`;
+ if(n !== 0 && (Math.abs(n)<0.005 || Math.abs(n)>=1e10)){
+  const [coefficient, exponent] = n.toExponential().split('e').map(Number);
+  return showScientific(coefficient, exponent);
  }
  return fmt.format(n || 0);
 }
@@ -197,8 +215,8 @@ $('calculator').addEventListener('submit', e=>{
  resetResult();
  let bad;
  try {
-  const values = fields.map(({field,input})=>{
-   try { return parseValue(input.value,field); }
+  const values = fields.map(({field,input,scale})=>{
+   try { return parseValue(input.value,field,Number(scale?.value ?? 0)); }
    catch (error) { bad = input; throw Error(`${field.label}: ${error.message}`); }
   });
   const value = evaluate(formula,values);
